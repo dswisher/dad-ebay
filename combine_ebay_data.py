@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-Combine eBay purchase history Excel files into a single CSV file.
+Combine eBay purchase history Excel file into a single CSV file.
 
-This script reads all Excel files from the RAW directory that match the pattern
-'Ebay_Purchase_History_*.xlsx' and combines them into a single CSV file.
+This script reads the ebay-purchase-history.xlsx file.
+which contains one tab per year, and combines all tabs into a single CSV file.
 """
 
 import pandas as pd
@@ -11,12 +11,13 @@ from pathlib import Path
 import sys
 
 
-def combine_ebay_files(raw_dir='RAW', output_file='ebay_combined.csv'):
+def combine_ebay_files(raw_dir='.', input_file='ebay-purchase-history.xlsx', output_file='ebay_combined.csv'):
     """
-    Combine all eBay purchase history Excel files into a single CSV.
+    Combine all tabs from eBay purchase history Excel file into a single CSV.
 
     Args:
-        raw_dir: Directory containing the Excel files (default: 'RAW')
+        raw_dir: Directory containing the Excel file (default: '.')
+        input_file: Input Excel filename (default: 'ebay-purchase-history.xlsx')
         output_file: Output CSV filename (default: 'ebay_combined.csv')
 
     Returns:
@@ -28,35 +29,44 @@ def combine_ebay_files(raw_dir='RAW', output_file='ebay_combined.csv'):
         print(f"Error: Directory '{raw_dir}' does not exist.")
         sys.exit(1)
 
-    # Find all Excel files matching the pattern
-    excel_files = sorted(raw_path.glob('Ebay_Purchase_History_*.xlsx'))
+    # Build path to the Excel file
+    excel_file_path = raw_path / input_file
 
-    # Filter out temporary Excel files (starting with ~$)
-    excel_files = [f for f in excel_files if not f.name.startswith('~$')]
-
-    if not excel_files:
-        print(f"Error: No Excel files found in '{raw_dir}' directory.")
+    if not excel_file_path.exists():
+        print(f"Error: File '{excel_file_path}' does not exist.")
         sys.exit(1)
 
-    print(f"Found {len(excel_files)} Excel files to process:")
-    for file in excel_files:
-        print(f"  - {file.name}")
+    print(f"Reading Excel file: {excel_file_path}")
 
-    # Read and combine all Excel files
+    # Read all sheets from the Excel file
+    try:
+        excel_data = pd.read_excel(excel_file_path, sheet_name=None)
+    except Exception as e:
+        print(f"Error: Failed to read Excel file: {e}")
+        sys.exit(1)
+
+    # Sort sheet names chronologically (oldest to newest)
+    sorted_sheet_names = sorted(excel_data.keys())
+
+    print(f"Found {len(excel_data)} tabs to process:")
+    for sheet_name in sorted_sheet_names:
+        print(f"  - {sheet_name}")
+
+    # Read and combine all tabs in chronological order
     all_data = []
-    for file in excel_files:
+    for sheet_name in sorted_sheet_names:
+        df = excel_data[sheet_name]
         try:
-            df = pd.read_excel(file)
-            year = file.stem.split('_')[-1]  # Extract year from filename
-            df['SourceYear'] = year  # Add source year column
+            # Add source year column based on tab name
+            df['SourceYear'] = sheet_name
             all_data.append(df)
-            print(f"  ✓ Read {file.name}: {len(df)} rows")
+            print(f"  ✓ Read tab '{sheet_name}': {len(df)} rows")
         except Exception as e:
-            print(f"  ✗ Error reading {file.name}: {e}")
+            print(f"  ✗ Error processing tab '{sheet_name}': {e}")
             continue
 
     if not all_data:
-        print("Error: No data was successfully read from any files.")
+        print("Error: No data was successfully read from any tabs.")
         sys.exit(1)
 
     # Combine all dataframes
